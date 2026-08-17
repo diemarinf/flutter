@@ -1,0 +1,23 @@
+# Flutter and Dart tool artifacts
+.dart_tool/
+.packages
+.pub/
+
+# Flutter generated plugin files
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Build outputs
+build/
+
+# Generated code (if using build_runner)
+*.g.dart
+
+# IDE/editor files
+.idea/
+.vscode/
+*.iml
+
+# OS files
+.DS_Store
+Thumbs.db

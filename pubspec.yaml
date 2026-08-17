@@ -1,0 +1,32 @@
+name: mph_app
+description: Mi Padre Hurtado - Tu comuna en tu bolsillo.
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.5
+  http: ^1.1.0
+  flutter_secure_storage: ^9.2.2
+  provider: ^6.0.5
+  lucide_icons: ^0.257.0
+  shared_preferences: ^2.2.0
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^6.0.2
+  intl: ^0.18.1
+  url_launcher: ^6.3.1
+  share_plus: ^10.0.2
+  app_links: ^6.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^2.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
