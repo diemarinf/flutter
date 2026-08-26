@@ -4,6 +4,7 @@ import '../models/benefit.dart';
 import '../models/merchant.dart';
 import '../services/api_service.dart';
 import 'merchant_detail_screen.dart';
+import 'scan_qr_screen.dart';
 import '../theme.dart';
 
 class BeneficiosScreen extends StatefulWidget {
@@ -56,6 +57,70 @@ class _BeneficiosScreenState extends State<BeneficiosScreen> {
         .replaceAll('í', 'i')
         .replaceAll('ó', 'o')
         .replaceAll('ú', 'u');
+  }
+
+  bool _isAvailableToday(Merchant merchant) {
+    final today = _getCurrentDayName();
+    final combinedText = _normalize([
+      merchant.name,
+      merchant.category,
+      ...merchant.benefits.map((b) => '${b.title} ${b.description} ${b.discount}')
+    ].join(' '));
+
+    if (combinedText.contains('todos los dias') || combinedText.contains('siempre')) {
+      return true;
+    }
+
+    // Si no menciona días específicos, asumimos disponible
+    final days = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
+    bool mentionsOtherDays = false;
+    for (final day in days) {
+      if (combinedText.contains(day)) {
+        if (day == today) return true;
+        mentionsOtherDays = true;
+      }
+    }
+
+    return !mentionsOtherDays;
+  }
+
+  String _getCurrentDayName() {
+    final now = DateTime.now();
+    switch (now.weekday) {
+      case DateTime.monday: return 'lunes';
+      case DateTime.tuesday: return 'martes';
+      case DateTime.wednesday: return 'miercoles';
+      case DateTime.thursday: return 'jueves';
+      case DateTime.friday: return 'viernes';
+      case DateTime.saturday: return 'sabado';
+      case DateTime.sunday: return 'domingo';
+      default: return '';
+    }
+  }
+
+  String _getAvailabilityLabel(Merchant merchant) {
+    final combinedText = _normalize([
+      merchant.name,
+      ...merchant.benefits.map((b) => '${b.title} ${b.description}')
+    ].join(' '));
+    
+    final days = {
+      'lunes': 'Lunes',
+      'martes': 'Martes',
+      'miercoles': 'Miércoles',
+      'jueves': 'Jueves',
+      'viernes': 'Viernes',
+      'sabado': 'Sábados',
+      'domingo': 'Domingos',
+    };
+
+    List<String> found = [];
+    days.forEach((key, value) {
+      if (combinedText.contains(key)) found.add(value);
+    });
+
+    if (found.isEmpty) return 'Consultar disponibilidad';
+    return 'Disponible: ${found.join(", ")}';
   }
 
   List<Benefit> _visibleBenefits() {
@@ -167,6 +232,50 @@ class _BeneficiosScreenState extends State<BeneficiosScreen> {
     }
   }
 
+  void _openBranchScanner() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const ScanQrScreen(),
+      ),
+    ).then((result) {
+      if (result is String && result.startsWith('PH-SUC-')) {
+        _handleBranchScan(result);
+      }
+    });
+  }
+
+  void _handleBranchScan(String code) {
+    // Simulación: Buscamos un comercio que coincida o simplemente abrimos el detalle de uno
+    // En una app real, el backend devolvería el comercio asociado al código de sucursal.
+    if (_merchants.isEmpty) return;
+    
+    final target = _merchants.any((m) => m.id.contains(code.replaceAll('PH-SUC-', ''))) 
+      ? _merchants.firstWhere((m) => m.id.contains(code.replaceAll('PH-SUC-', '')))
+      : _merchants.first;
+
+    final benefit = target.benefits.isNotEmpty ? target.benefits.first : Benefit(
+      id: 'scan-fallback',
+      merchantId: target.id,
+      merchantName: target.name,
+      title: 'Beneficio Sucursal',
+      category: target.category,
+      description: target.address,
+      discount: 'Ver en local',
+      status: 'activo',
+    );
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MerchantDetailScreen.fromBenefit(
+          benefit: benefit,
+          benefits: target.benefits.isNotEmpty ? target.benefits : [benefit],
+          address: target.address,
+          phone: target.phone,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final visibleBenefits = _visibleBenefits();
@@ -242,6 +351,11 @@ class _BeneficiosScreenState extends State<BeneficiosScreen> {
                 ),
               ),
               IconButton(
+                onPressed: _openBranchScanner,
+                icon: const Icon(Icons.qr_code_scanner, color: Colors.white),
+                tooltip: 'Escanear Sucursal',
+              ),
+              IconButton(
                 onPressed: () => setState(() => _showSearch = !_showSearch),
                 icon: const Icon(Icons.search, color: Colors.white),
                 tooltip: 'Buscar',
@@ -289,6 +403,10 @@ class _BeneficiosScreenState extends State<BeneficiosScreen> {
       );
     }
 
+    final filtered = _filteredMerchants();
+    final available = filtered.where(_isAvailableToday).toList();
+    final unavailable = filtered.where((m) => !_isAvailableToday(m)).toList();
+
     return RefreshIndicator(
       onRefresh: () => fetchBenefits(showLoader: false),
       child: ListView(
@@ -307,15 +425,29 @@ class _BeneficiosScreenState extends State<BeneficiosScreen> {
           const SizedBox(height: 12),
           _buildFeaturedBenefitsCarousel(visibleBenefits),
           const SizedBox(height: 22),
-          Text(
-            'Comercios Afiliados',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: const Color(0xFF111827),
-                ),
-          ),
-          const SizedBox(height: 12),
-          ..._filteredMerchants().map(_buildMerchantCard),
+          if (available.isNotEmpty) ...[
+            Text(
+              '🟢 Disponibles Hoy',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: const Color(0xFF008A4B),
+                  ),
+            ),
+            const SizedBox(height: 12),
+            ...available.map(_buildMerchantCard),
+            const SizedBox(height: 22),
+          ],
+          if (unavailable.isNotEmpty) ...[
+            Text(
+              '⚪ No Disponibles Hoy',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: const Color(0xFF6B7280),
+                  ),
+            ),
+            const SizedBox(height: 12),
+            ...unavailable.map((m) => _buildMerchantCard(m, isGrayscale: true)),
+          ],
         ],
       ),
     );
@@ -589,6 +721,11 @@ class _BeneficiosScreenState extends State<BeneficiosScreen> {
     final merchantName = benefit.merchantName.trim().isEmpty
         ? benefit.title.trim()
         : benefit.merchantName.trim();
+    
+    // Buscar el comercio correspondiente para obtener el logoUrl
+    final merchant = _merchantForBenefit(benefit);
+    final logoUrl = merchant?.logoUrl ?? '';
+
     final title =
         benefit.title.trim().isEmpty ? merchantName : benefit.title.trim();
     final description = benefit.description.trim().isEmpty
@@ -651,7 +788,20 @@ class _BeneficiosScreenState extends State<BeneficiosScreen> {
                         color: const Color(0xFFE8F4EE),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Icon(iconData, color: _primaryGreen, size: 22),
+                      child: logoUrl.isNotEmpty
+                          ? ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.network(
+                                logoUrl,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Icon(
+                                  _iconForBenefit(benefit, merchantName),
+                                  color: _primaryGreen,
+                                  size: 22,
+                                ),
+                              ),
+                            )
+                          : Icon(iconData, color: _primaryGreen, size: 22),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -759,23 +909,171 @@ class _BeneficiosScreenState extends State<BeneficiosScreen> {
     );
   }
 
-  Widget _buildMerchantCard(Merchant merchant) {
+  Widget _buildMerchantCard(Merchant merchant, {bool isGrayscale = false}) {
     final benefits = merchant.benefits;
     final primaryBenefit = benefits.isNotEmpty ? benefits.first : null;
     final secondaryCount = benefits.length > 1 ? benefits.length - 1 : 0;
     final merchantName = merchant.name.trim().isEmpty ? 'Sin nombre' : merchant.name.trim();
     final category = merchant.category.trim().isEmpty ? 'General' : merchant.category.trim();
     final address = merchant.address.trim().isEmpty ? 'Sin direccion' : merchant.address.trim();
+    final logoUrl = merchant.logoUrl.trim();
     final iconData = primaryBenefit != null
         ? _iconForBenefit(primaryBenefit, merchantName)
         : Icons.storefront_outlined;
+
+    Widget cardContent = Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFF0F1F3)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x11000000),
+            blurRadius: 14,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE8F4EE),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: logoUrl.isNotEmpty
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.network(
+                            logoUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Icon(
+                              iconData,
+                              color: _primaryGreen,
+                              size: 22,
+                            ),
+                          ),
+                        )
+                      : Icon(iconData, color: _primaryGreen, size: 22),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        merchantName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF111827),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        category,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF6B7280),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: isGrayscale ? const Color(0xFF9CA3AF) : const Color(0xFF0F9D58),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    benefits.length == 1
+                        ? '1 beneficio'
+                        : '${benefits.length} beneficios',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              primaryBenefit?.title.trim().isNotEmpty == true
+                  ? primaryBenefit!.title.trim()
+                  : 'Beneficio destacado',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF111827),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              isGrayscale ? _getAvailabilityLabel(merchant) : (primaryBenefit?.description.trim().isNotEmpty == true
+                  ? primaryBenefit!.description.trim()
+                  : address),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: isGrayscale ? const Color(0xFFE53E3E) : const Color(0xFF667085),
+                fontWeight: isGrayscale ? FontWeight.w700 : FontWeight.w400,
+              ),
+            ),
+            if (secondaryCount > 0) ...[
+              const SizedBox(height: 10),
+              Text(
+                secondaryCount == 1
+                    ? 'y 1 beneficio más disponible'
+                    : 'y $secondaryCount beneficios más disponibles',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: isGrayscale ? const Color(0xFF9CA3AF) : const Color(0xFF0B6E4F),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+
+    if (isGrayscale) {
+      cardContent = ColorFiltered(
+        colorFilter: const ColorFilter.matrix([
+          0.2126, 0.7152, 0.0722, 0, 0,
+          0.2126, 0.7152, 0.0722, 0, 0,
+          0.2126, 0.7152, 0.0722, 0, 0,
+          0,      0,      0,      1, 0,
+        ]),
+        child: cardContent,
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: () {
+          onTap: isGrayscale ? null : () {
             final initialBenefit = primaryBenefit ?? Benefit(
               id: 'merchant-${merchant.id}-fallback',
               merchantId: merchant.id,
@@ -802,126 +1100,7 @@ class _BeneficiosScreenState extends State<BeneficiosScreen> {
             );
           },
           borderRadius: BorderRadius.circular(18),
-          child: Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFF0F1F3)),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x11000000),
-                  blurRadius: 14,
-                  offset: Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE8F4EE),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(iconData, color: _primaryGreen, size: 22),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              merchantName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF111827),
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              category,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF6B7280),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF0F9D58),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          benefits.length == 1
-                              ? '1 beneficio'
-                              : '${benefits.length} beneficios',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    primaryBenefit?.title.trim().isNotEmpty == true
-                        ? primaryBenefit!.title.trim()
-                        : 'Beneficio destacado',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF111827),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    primaryBenefit?.description.trim().isNotEmpty == true
-                        ? primaryBenefit!.description.trim()
-                        : address,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF667085),
-                    ),
-                  ),
-                  if (secondaryCount > 0) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      secondaryCount == 1
-                          ? 'y 1 beneficio más disponible'
-                          : 'y $secondaryCount beneficios más disponibles',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF0B6E4F),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
+          child: cardContent,
         ),
       ),
     );

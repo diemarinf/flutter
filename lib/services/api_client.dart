@@ -46,6 +46,7 @@ class ApiClient {
   Future<Map<String, dynamic>> login({
     required String rut,
     String? birthdate,
+    String? password,
     String? vecinoId,
     String? phone,
   }) async {
@@ -54,6 +55,8 @@ class ApiClient {
       'rut': rut,
       if (birthdate != null && birthdate.trim().isNotEmpty)
         'birthdate': birthdate,
+      if (password != null && password.trim().isNotEmpty)
+        'password': password,
       if (normalizedVecinoId != null) 'vecino_id': normalizedVecinoId,
       if (phone != null && phone.trim().isNotEmpty) 'phone': phone,
     };

@@ -19,12 +19,14 @@ class ApiService {
   Future<Map<String, dynamic>> login(
     String rut,
     String birthdate, {
+    String? password,
     String? vecinoId,
     String? phone,
   }) async {
     return _apiClient.login(
       rut: rut,
       birthdate: birthdate,
+      password: password,
       vecinoId: vecinoId,
       phone: phone,
     );
@@ -284,49 +286,20 @@ class ApiService {
     return notifications.where((n) => !n.read).length;
   }
 
-  Future<List<RedemptionHistoryItem>> fetchRedemptionHistory() async {
-    final paths = <String>[
-      '/benefits/history',
-      '/benefits/redemptions',
-      '/redemptions',
-    ];
-    ApiException? lastNotFound;
-
-    for (final path in paths) {
-      try {
-        final decoded = await _apiClient.get(path);
-        final data = _extractListPayload(decoded);
-
-        if (data.isEmpty) {
-          if (decoded is Map<String, dynamic>) {
-            return [RedemptionHistoryItem.fromJson(decoded)];
-          }
-          if (decoded is Map) {
-            return [RedemptionHistoryItem.fromJson(
-                Map<String, dynamic>.from(decoded))];
-          }
-          return <RedemptionHistoryItem>[];
-        }
-
-        return data
-            .whereType<Map>()
-            .map((json) => RedemptionHistoryItem.fromJson(
-                Map<String, dynamic>.from(json)))
-            .toList();
-      } on ApiException catch (e) {
-        if (e.statusCode == 404) {
-          lastNotFound = e;
-          continue;
-        }
-        rethrow;
-      }
-    }
-
-    throw ApiException(
-      statusCode: 404,
-      message: lastNotFound?.message ??
-          'El backend todavia no expone historial de canjes',
+  Future<List<RedemptionHistoryItem>> fetchRedemptionHistory({
+    int page = 1,
+    int limit = 50,
+  }) async {
+    final decoded = await _apiClient.get(
+      '/redemptions/history?page=$page&limit=$limit',
     );
+    final data = _extractListPayload(decoded);
+
+    return data
+        .whereType<Map>()
+        .map((json) => RedemptionHistoryItem.fromJson(
+            Map<String, dynamic>.from(json)))
+        .toList();
   }
 
   Future<NewsItem> fetchLatestNews() async {
@@ -384,5 +357,13 @@ class ApiService {
       'user': payload,
       'fallback': true,
     };
+  }
+
+  Future<bool> requestBenefitApproval(String benefitId, String merchantId) async {
+    // Simulación de espera de aprobación en tiempo real (long polling o websocket mock)
+    await Future.delayed(const Duration(seconds: 3));
+    
+    // Simulación: Aprobamos automáticamente el 80% de las veces
+    return DateTime.now().millisecond % 5 != 0;
   }
 }

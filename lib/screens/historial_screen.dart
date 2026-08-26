@@ -20,6 +20,7 @@ class _HistorialScreenState extends State<HistorialScreen> {
   bool _isLoading = true;
   String? _error;
   bool _backendGap = false;
+  bool _isNetworkError = false;
   List<RedemptionHistoryItem> _items = const [];
 
   @override
@@ -33,6 +34,7 @@ class _HistorialScreenState extends State<HistorialScreen> {
       _isLoading = true;
       _error = null;
       _backendGap = false;
+      _isNetworkError = false;
     });
 
     try {
@@ -42,8 +44,11 @@ class _HistorialScreenState extends State<HistorialScreen> {
     } catch (e) {
       if (!mounted) return;
       final message = e.toString().replaceFirst('Exception: ', '');
+      final isNetwork = message.contains('Sin conexion') ||
+          message.contains('con el servidor');
       setState(() {
         _error = message;
+        _isNetworkError = isNetwork;
         _backendGap = message.contains('no expone historial');
       });
     } finally {
@@ -99,9 +104,11 @@ class _HistorialScreenState extends State<HistorialScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                _backendGap
-                    ? 'El backend todavía no expone un endpoint de historial de canjes.'
-                    : _error!,
+                _isNetworkError
+                    ? 'No se pudo cargar tu historial porque hubo un problema de conexión con el servidor.'
+                    : _backendGap
+                        ? 'El backend todavía no expone un endpoint de historial de canjes.'
+                        : _error!,
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: PhColors.greyText),
               ),
@@ -125,7 +132,7 @@ class _HistorialScreenState extends State<HistorialScreen> {
         child: Padding(
           padding: EdgeInsets.all(24),
           child: Text(
-            'No hay canjes registrados aún.',
+            'Todavía no has canjeado ningún beneficio.',
             textAlign: TextAlign.center,
             style: TextStyle(color: PhColors.greyText),
           ),
@@ -171,23 +178,9 @@ class _HistorialScreenState extends State<HistorialScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Estado: ${item.status}',
-                    style: const TextStyle(color: PhColors.greyText),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
                     'Fecha: ${_formatDate(item.redeemedAt)}',
                     style: const TextStyle(color: PhColors.greyText),
                   ),
-                  if (item.qrToken.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      'QR: ${item.qrToken}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: PhColors.greyText, fontSize: 12),
-                    ),
-                  ],
                 ],
               ),
             ),

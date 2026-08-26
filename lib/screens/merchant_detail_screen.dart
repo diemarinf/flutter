@@ -4,8 +4,9 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/benefit.dart';
+import '../services/api_service.dart';
 import '../theme.dart';
-import 'beneficio_detalle_screen.dart';
+import 'tarjeta_screen.dart';
 
 class MerchantDetailScreen extends StatefulWidget {
   final String merchantId;
@@ -72,8 +73,10 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
   static const Color _primaryGreen = Color(0xFF0B6E4F);
   static const Color _softBg = Color(0xFFF4F7F8);
 
+  final ApiService _apiService = ApiService();
   late Benefit _activeBenefit;
   late bool _isFavorite;
+  bool _requestingApproval = false;
 
   @override
   void initState() {
@@ -130,7 +133,31 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: _openBenefitQr,
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => TarjetaScreen(onBack: () => Navigator.of(context).pop()),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.badge_outlined),
+                  label: const Text('Mostrar mi Tarjeta Vecino / Código QR'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: PhColors.blue,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(56),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    elevation: 4,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _requestingApproval ? null : _startApprovalFlow,
                   icon: const Icon(Icons.percent_rounded),
                   label: const Text('Solicitar beneficio'),
                   style: ElevatedButton.styleFrom(
@@ -468,10 +495,125 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
         .toUpperCase();
   }
 
-  void _openBenefitQr() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => BenefitDetailScreen(benefit: _activeBenefit),
+  Future<void> _startApprovalFlow() async {
+    setState(() => _requestingApproval = true);
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(height: 16),
+            CircularProgressIndicator(color: _primaryGreen),
+            SizedBox(height: 24),
+            Text(
+              'Enviando solicitud al comercio...',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+            ),
+            SizedBox(height: 8),
+            Text(
+              'Esperando aprobación en caja',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xFF6B7280), fontSize: 14),
+            ),
+            SizedBox(height: 16),
+          ],
+        ),
+      ),
+    );
+
+    try {
+      final approved = await _apiService.requestBenefitApproval(_activeBenefit.id, widget.merchantId);
+      if (!mounted) return;
+      
+      Navigator.of(context).pop(); // Cerrar modal de carga
+
+      if (approved) {
+        _showSuccessScreen();
+      } else {
+        _showErrorScreen('El comercio ha rechazado la solicitud o hubo un error en la comunicación.');
+      }
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      _showErrorScreen('No se pudo procesar la solicitud. Intenta nuevamente.');
+    } finally {
+      if (mounted) {
+        setState(() => _requestingApproval = false);
+      }
+    }
+  }
+
+  void _showSuccessScreen() {
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 300),
+      pageBuilder: (context, _, __) => Scaffold(
+        backgroundColor: const Color(0xFF008A4B),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.check_circle_outline, color: Colors.white, size: 100),
+                const SizedBox(height: 32),
+                const Text(
+                  '¡Beneficio Aprobado!',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Muestra este ticket en caja para aplicar tu descuento',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const Spacer(),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF008A4B),
+                    minimumSize: const Size.fromHeight(56),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  child: const Text('Cerrar Ticket', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showErrorScreen(String message) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Solicitud rechazada'),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Entendido'),
+          ),
+        ],
       ),
     );
   }

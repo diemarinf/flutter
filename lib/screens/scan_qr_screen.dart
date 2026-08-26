@@ -70,6 +70,13 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
       return;
     }
 
+    if (qrToken.startsWith('PH-SUC-')) {
+      await _controller?.stop();
+      if (!mounted) return;
+      Navigator.of(context).pop(qrToken);
+      return;
+    }
+
     await _controller?.stop();
     await redeemToken(qrToken);
   }

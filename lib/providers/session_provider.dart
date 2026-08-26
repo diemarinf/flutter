@@ -35,6 +35,7 @@ class SessionProvider with ChangeNotifier {
   Future<void> login({
     required String rut,
     String? birthdate,
+    String? password,
     String? phone,
     String? vecinoId,
   }) async {
@@ -46,6 +47,7 @@ class SessionProvider with ChangeNotifier {
       final data = await _apiService.login(
         rut,
         birthdate ?? '',
+        password: password,
         phone: phone,
         vecinoId: vecinoId,
       );

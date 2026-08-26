@@ -25,8 +25,10 @@ class _ValidacionScreenState extends State<ValidacionScreen> {
   final _formKey = GlobalKey<FormState>();
   final _rutController = TextEditingController();
   final _birthdateController = TextEditingController();
+  final _passwordController = TextEditingController();
   final _phoneController = TextEditingController();
   bool _acceptedTerms = true;
+  bool _obscurePassword = true;
 
   bool _isValidRut(String value) {
     final cleaned = value.replaceAll(RegExp(r'[^0-9kK]'), '').toUpperCase();
@@ -56,6 +58,7 @@ class _ValidacionScreenState extends State<ValidacionScreen> {
   void dispose() {
     _rutController.dispose();
     _birthdateController.dispose();
+    _passwordController.dispose();
     _phoneController.dispose();
     super.dispose();
   }
@@ -92,6 +95,7 @@ class _ValidacionScreenState extends State<ValidacionScreen> {
     await session.login(
       rut: _rutController.text.trim(),
       birthdate: _birthdateController.text.trim(),
+      password: _passwordController.text.trim(),
       phone: _phoneController.text.trim(),
     );
 
@@ -100,6 +104,16 @@ class _ValidacionScreenState extends State<ValidacionScreen> {
     if (session.user != null) {
       widget.onSuccess();
     }
+  }
+
+  void _loginAsTestUser() {
+    setState(() {
+      _rutController.text = '15930807-3';
+      _birthdateController.text = '1985-05-12';
+      _passwordController.text = 'Password123!';
+      _phoneController.text = '+56912345678';
+    });
+    _submit();
   }
 
   @override
@@ -162,6 +176,58 @@ class _ValidacionScreenState extends State<ValidacionScreen> {
                   ),
                 ),
                 const SizedBox(height: 28),
+                SizedBox(
+                  height: 54,
+                  child: ElevatedButton(
+                    onPressed: session.loading ? null : () {
+                      // Simulación de navegación a ClaveÚnica
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Redirigiendo a ClaveÚnica...')),
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF003399),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Image.network(
+                          'https://rsc.claveunica.gob.cl/logo-cu-blanco.png',
+                          height: 24,
+                          errorBuilder: (_, __, ___) => const Icon(Icons.lock_outline, size: 24),
+                        ),
+                        const SizedBox(width: 12),
+                        const Text(
+                          'Ingresar con ClaveÚnica',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Row(
+                  children: [
+                    Expanded(child: Divider(color: Color(0xFFE5E7EB))),
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16),
+                      child: Text(
+                        'o ingresa tus datos',
+                        style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12),
+                      ),
+                    ),
+                    Expanded(child: Divider(color: Color(0xFFE5E7EB))),
+                  ],
+                ),
+                const SizedBox(height: 20),
                 _LabeledField(
                   label: 'RUT',
                   child: TextFormField(
@@ -217,6 +283,37 @@ class _ValidacionScreenState extends State<ValidacionScreen> {
                           if (v.isEmpty) return 'La fecha de nacimiento es obligatoria';
                           return null;
                         },
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _LabeledField(
+                  label: 'Contraseña (Opcional)',
+                  child: TextFormField(
+                    controller: _passwordController,
+                    obscureText: _obscurePassword,
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      hintText: '••••••••',
+                      hintStyle: TextStyle(color: Colors.grey.shade500),
+                      filled: true,
+                      fillColor: Colors.white,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                      ),
+                      focusedBorder: const OutlineInputBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(12)),
+                        borderSide: BorderSide(color: ValidacionScreen.brandBlue),
+                      ),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                          color: const Color(0xFF9CA3AF),
+                        ),
+                        onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                       ),
                     ),
                   ),
@@ -306,6 +403,20 @@ class _ValidacionScreenState extends State<ValidacionScreen> {
                         ),
                       ),
                     ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: session.loading ? null : _loginAsTestUser,
+                  icon: const Icon(Icons.person_search_outlined),
+                  label: const Text('Ingresar como Vecino de Prueba'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: ValidacionScreen.brandBlue,
+                    side: const BorderSide(color: ValidacionScreen.brandBlue),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                 ),
                 const SizedBox(height: 16),
